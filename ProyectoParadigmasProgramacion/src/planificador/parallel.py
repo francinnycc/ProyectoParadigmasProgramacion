@@ -30,9 +30,11 @@ BASE = datetime(2026, 3, 2, 8, 0)
 
 
 class ErrorParalelo(Exception):
+    pass
 
 
 class ParametroInvalido(ValueError):
+    pass
 
 
 def crear_escenario_prueba(

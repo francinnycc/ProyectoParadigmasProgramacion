@@ -14,6 +14,7 @@ from .excepciones import (
     CicloDependenciasError,
     DependenciaInexistenteError,
     IdDuplicadoError,
+    EntidadNoEncontradaError,
     ValidacionError,
 )
 
@@ -267,6 +268,7 @@ class Recurso(ABC):
     @property
     @abstractmethod
     def tipo(self) -> TipoRecurso:
+        pass
 
     @property
     def capacidad(self) -> int:
@@ -345,10 +347,12 @@ class Recurso(ABC):
 
     @abstractmethod
     def calcular_costo(self, horas: float) -> float:
+        pass
 
     @property
     @abstractmethod
     def descripcion(self) -> str:
+        pass
 
     def __repr__(self) -> str:
         return (
