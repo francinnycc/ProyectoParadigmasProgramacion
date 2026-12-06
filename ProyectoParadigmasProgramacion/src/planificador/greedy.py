@@ -66,6 +66,8 @@ class PlanificadorGreedy:
 
     def planificar(
         self, escenario: Escenario, existentes: Iterable[Asignacion] = (),
+        *, orden: tuple[str, ...] | None = None,
+        preferir_costo: frozenset[str] = frozenset(),
     ) -> ResultadoGreedy:
         """Crear un plan sin modificar el escenario ni las asignaciones previas."""
         plan = list(existentes)
@@ -90,6 +92,9 @@ class PlanificadorGreedy:
             a for a in escenario.actividades
             if a.esta_pendiente() and a.id not in por_actividad
         ))
+        if orden is not None:
+            posiciones = {actividad_id: i for i, actividad_id in enumerate(orden)}
+            restantes.sort(key=lambda actividad: posiciones.get(actividad.id, len(posiciones)))
         pendientes: list[ActividadPendiente] = []
         while restantes:
             # Elegir por prioridad entre las actividades cuyas dependencias están listas.
@@ -107,7 +112,9 @@ class PlanificadorGreedy:
                     ))
                 break
             restantes.remove(lista)
-            candidata, motivo = self._buscar(escenario, lista, plan, por_actividad)
+            candidata, motivo = self._buscar(
+                escenario, lista, plan, por_actividad, lista.id in preferir_costo
+            )
             if candidata is None:
                 pendientes.append(ActividadPendiente(lista.id, motivo))
             else:
@@ -140,7 +147,7 @@ class PlanificadorGreedy:
             for d in actividad.dependencias
         )
 
-    def _buscar(self, escenario, actividad, plan, por_actividad):
+    def _buscar(self, escenario, actividad, plan, por_actividad, preferir_costo=False):
         activos = [r for r in escenario.recursos if r.esta_activo()]
         compatibles = [
             r for r in activos if r.tiene_habilidades(actividad.habilidades_requeridas)
@@ -166,6 +173,7 @@ class PlanificadorGreedy:
         hubo_capacidad = False
         rechazos: set[str] = set()
         compatibles.sort(key=lambda r: (r.calcular_costo(actividad.horas), r.id))
+        mejor_por_costo = None
         for inicio in sorted(inicios):
             try:
                 fin = inicio + actividad.duracion
@@ -195,7 +203,12 @@ class PlanificadorGreedy:
                 else:
                     rechazos.update(i.descripcion for i in reporte.incidencias)
             if mejor is not None:
-                return mejor, ""
+                if not preferir_costo:
+                    return mejor, ""
+                if mejor_por_costo is None or mejor.costo < mejor_por_costo.costo:
+                    mejor_por_costo = mejor
+        if mejor_por_costo is not None:
+            return mejor_por_costo, ""
         if not hubo_cobertura:
             return None, "Sin disponibilidad continua y simultánea para la duración requerida"
         if not hubo_capacidad:
