@@ -10,7 +10,10 @@ from functools import partial
 from random import Random
 from typing import Any, Generic, TypeVar
 
+from .fitness import Fitness, calcular_fitness
 from .functional import costo_total_asignaciones, retraso_total
+from .genetic_algorithm import ConfiguracionGenetica, planificar_genetico
+from .metrics import calcular_metricas
 from .models import (
     Actividad,
     Asignacion,
@@ -85,23 +88,29 @@ class ResultadoEvaluacion:
     retraso_h: float
 
 
+def plan_aleatorio(escenario: Escenario, semilla: int) -> tuple[Asignacion, ...]:
+    """Planificación pseudoaleatoria reproducible."""
+    rng = Random(semilla)
+    recursos = escenario.recursos
+    asignaciones: list[Asignacion] = []
+    for act in escenario.actividades:
+        elegidos = rng.sample(recursos, min(act.cantidad_recursos, len(recursos)))
+        inicio = act.inicio_permitido + timedelta(minutes=rng.randrange(0, 14400))
+        costo = sum(r.costo_de(act.horas) for r in elegidos)
+        asignaciones.append(
+            Asignacion(act.id, tuple(r.id for r in elegidos), inicio, inicio + act.duracion, costo)
+        )
+    return tuple(asignaciones)
+
+
 @dataclass(frozen=True)
 class EvaluadorPlanificacion:
+    """Carga sintética ligera: cuenta traslapes por recurso sin usar el motor de reglas."""
 
     escenario: Escenario
 
     def __call__(self, semilla: int) -> ResultadoEvaluacion:
-        rng = Random(semilla)
-        recursos = self.escenario.recursos
-        asignaciones: list[Asignacion] = []
-        for act in self.escenario.actividades:
-            elegidos = rng.sample(recursos, min(act.cantidad_recursos, len(recursos)))
-            inicio = act.inicio_permitido + timedelta(minutes=rng.randrange(0, 14400))
-            fin = inicio + act.duracion
-            costo = sum(r.costo_de(act.horas) for r in elegidos)
-            asignaciones.append(
-                Asignacion(act.id, tuple(r.id for r in elegidos), inicio, fin, costo)
-            )
+        asignaciones = plan_aleatorio(self.escenario, semilla)
         conflictos = 0
         for i, a in enumerate(asignaciones):
             ra = set(a.recursos_ids)
@@ -113,6 +122,58 @@ class EvaluadorPlanificacion:
             costo_total_asignaciones(asignaciones),
             conflictos,
             retraso_total(asignaciones, self.escenario.actividades),
+        )
+
+
+@dataclass(frozen=True)
+class ResultadoReglas:
+    semilla: int
+    factible: bool
+    incidencias: int
+    costo: float
+    retraso_h: float
+    fitness: Fitness | None
+
+
+@dataclass(frozen=True)
+class EvaluadorReglas:
+    """Valida con el motor de reglas y calcula el fitness."""
+
+    escenario: Escenario
+
+    def __call__(self, semilla: int) -> ResultadoReglas:
+        m = calcular_metricas(self.escenario, plan_aleatorio(self.escenario, semilla))
+        return ResultadoReglas(
+            semilla, m.factible, m.total_incidencias, m.costo_total,
+            m.retraso_total_horas, calcular_fitness(m),
+        )
+
+
+@dataclass(frozen=True)
+class ResumenGenetico:
+    semilla: int
+    factible: bool
+    asignadas: int
+    costo: float
+    retraso_h: float
+    fitness: Fitness
+
+
+@dataclass(frozen=True)
+class EvaluadorGenetico:
+    """Una ejecución completa del algoritmo genético por semilla."""
+
+    escenario: Escenario
+    poblacion: int = 8
+    generaciones: int = 5
+
+    def __call__(self, semilla: int) -> ResumenGenetico:
+        config = ConfiguracionGenetica(self.poblacion, self.generaciones, semilla=semilla)
+        res = planificar_genetico(self.escenario, config)
+        m = res.plan.metricas
+        return ResumenGenetico(
+            semilla, m.factible, m.actividades_asignadas, m.costo_total,
+            m.retraso_total_horas, res.historial[-1],
         )
 
 

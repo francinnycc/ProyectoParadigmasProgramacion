@@ -14,7 +14,9 @@ from pathlib import Path
 from typing import TypeVar
 
 from .parallel import (
+    EvaluadorGenetico,
     EvaluadorPlanificacion,
+    EvaluadorReglas,
     ParametroInvalido,
     ResultadoEjecucion,
     crear_escenario_prueba,
@@ -137,12 +139,26 @@ def entorno() -> dict[str, object]:
     }
 
 
+CARGAS = ("sintetica", "reglas", "genetico")
+
+
+def crear_evaluador(carga: str, escenario, poblacion: int, generaciones: int):
+    if carga == "sintetica":
+        return EvaluadorPlanificacion(escenario)
+    if carga == "reglas":
+        return EvaluadorReglas(escenario)
+    if carga == "genetico":
+        return EvaluadorGenetico(escenario, poblacion, generaciones)
+    raise ParametroInvalido(f"carga desconocida: {carga!r} (use {', '.join(CARGAS)})")
+
+
 def ejecutar_experimento(evaluaciones: int, procesos: Sequence[int], actividades: int,
                          recursos: int, repeticiones: int, semilla: int,
-                         salida: Path) -> list[InformeComparacion]:
+                         salida: Path, carga: str = "sintetica", poblacion: int = 8,
+                         generaciones: int = 5) -> list[InformeComparacion]:
     salida.mkdir(parents=True, exist_ok=True)
     escenario = crear_escenario_prueba(actividades, recursos, semilla)
-    evaluador = EvaluadorPlanificacion(escenario)
+    evaluador = crear_evaluador(carga, escenario, poblacion, generaciones)
     tareas = generar_semillas(evaluaciones, semilla)
     informes: list[InformeComparacion] = []
     for p in procesos:
@@ -153,7 +169,9 @@ def ejecutar_experimento(evaluaciones: int, procesos: Sequence[int], actividades
 
     config = {
         "fecha_epoch": time.time(),
-        "semilla": semilla, "escenario": escenario.resumen(), "evaluaciones": evaluaciones, "procesos": list(procesos),
+        "semilla": semilla, "escenario": escenario.resumen(), "carga": carga,
+        "poblacion_genetico": poblacion, "generaciones_genetico": generaciones,
+        "evaluaciones": evaluaciones, "procesos": list(procesos),
         "actividades_por_evaluacion": actividades, "recursos_por_evaluacion": recursos,
         "repeticiones": repeticiones, "entorno": entorno(),
     }
@@ -181,10 +199,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--repeticiones", type=int, default=5)
     ap.add_argument("--semilla", type=int, default=2026)
     ap.add_argument("--salida", type=Path, default=Path("resultados"))
+    ap.add_argument("--carga", choices=CARGAS, default="sintetica")
+    ap.add_argument("--poblacion", type=int, default=8)
+    ap.add_argument("--generaciones", type=int, default=5)
     a = ap.parse_args(argv)
     try:
         ejecutar_experimento(a.evaluaciones, a.procesos, a.actividades, a.recursos,
-                             a.repeticiones, a.semilla, a.salida)
+                             a.repeticiones, a.semilla, a.salida, a.carga,
+                             a.poblacion, a.generaciones)
     except ParametroInvalido as exc:
         print(f"[error de validación] {exc}", file=sys.stderr)
         return 2

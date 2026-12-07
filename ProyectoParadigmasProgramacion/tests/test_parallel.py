@@ -169,3 +169,55 @@ def test_experimento_guarda_configuracion(tmp_path) -> None:
     perf.ejecutar_experimento(4, [1], 10, 3, 1, 99, tmp_path)
     assert (tmp_path / "rf07_config.json").exists()
     assert (tmp_path / "rf07_resultados.csv").exists()
+
+
+ESCENARIO_PEQUENO = par.crear_escenario_prueba(10, 3, 5)
+
+
+def test_plan_aleatorio_reproducible() -> None:
+    assert par.plan_aleatorio(ESCENARIO, 1) == par.plan_aleatorio(ESCENARIO, 1)
+    assert par.plan_aleatorio(ESCENARIO, 1) != par.plan_aleatorio(ESCENARIO, 2)
+
+
+def test_evaluador_reglas_determinista_y_picklable() -> None:
+    ev = par.EvaluadorReglas(ESCENARIO)
+    copia = pickle.loads(pickle.dumps(ev))
+    assert ev(SEMILLAS[0]) == ev(SEMILLAS[0]) == copia(SEMILLAS[0])
+
+
+def test_evaluador_reglas_fitness_solo_si_es_factible() -> None:
+    r = par.EvaluadorReglas(ESCENARIO)(SEMILLAS[0])
+    assert (r.fitness is None) == (not r.factible)
+    assert r.incidencias > 0 and not r.factible
+
+
+def test_evaluador_genetico_resumen() -> None:
+    ev = par.EvaluadorGenetico(ESCENARIO_PEQUENO, poblacion=4, generaciones=2)
+    r = ev(7)
+    assert r == ev(7)
+    assert r.factible and 0 <= r.asignadas <= 10
+
+
+def test_equivalencia_secuencial_paralelo_con_reglas() -> None:
+    ev = par.EvaluadorReglas(ESCENARIO)
+    s = par.ejecutar_secuencial(ev, SEMILLAS)
+    p = par.ejecutar_paralelo(ev, SEMILLAS, procesos=2)
+    assert s.valores == p.valores and not p.fallos
+
+
+def test_equivalencia_secuencial_paralelo_con_genetico() -> None:
+    ev = par.EvaluadorGenetico(ESCENARIO_PEQUENO, poblacion=4, generaciones=2)
+    s = par.ejecutar_secuencial(ev, SEMILLAS[:4])
+    p = par.ejecutar_paralelo(ev, SEMILLAS[:4], procesos=2)
+    assert s.valores == p.valores and not p.fallos
+
+
+def test_crear_evaluador_carga_invalida() -> None:
+    with pytest.raises(par.ParametroInvalido):
+        perf.crear_evaluador("otra", ESCENARIO, 4, 2)
+
+
+@pytest.mark.parametrize("carga", perf.CARGAS)
+def test_experimento_con_cada_carga(carga: str, tmp_path) -> None:
+    inf = perf.ejecutar_experimento(2, [1], 10, 3, 1, 5, tmp_path, carga, 4, 2)
+    assert inf[0].equivalentes
