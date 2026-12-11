@@ -1,5 +1,3 @@
-"""Flujo completo del sistema (Persona 6): servicios e interfaz de consola."""
-
 import pytest
 
 from planificador import servicios
@@ -61,7 +59,7 @@ def test_comparacion_rechaza_escenarios_distintos(escenario):
         servicios.comparar_ejecuciones(escenario, a, b)
 
 
-def test_interpretacion_y_advertencia_por_costo():
+def test_interpretacion_de_diferencias():
     assert servicios._interpretar(-5, -1) == "mejoró"
     assert servicios._interpretar(5, -1) == "empeoró"
     assert servicios._interpretar(0, 1) == "no cambió"
@@ -91,19 +89,17 @@ def _consola(tmp_path, respuestas):
 
 
 def test_menu_flujo_demostrativo_completo(tmp_path):
-    """Secuencia mínima del enunciado: crear, consultar, inicial, validar,
-    genético, comparar, paralelo, guardar y recuperar."""
     respuestas = [
-        "6",                                  # genético sin escenario -> mensaje
-        "1", "1", "P", "2026",                # 1) generar escenario
-        "2", "1", "3", "1",                   # 2) consultar recursos y actividades
-        "5",                                  # 3) algoritmo inicial
-        "4", "",                              # 4) validar
-        "6", "8", "4", "0.85", "0.2", "1", "5",  # 5) genético
-        "9", "E001", "E002",                  # 6) comparar
-        "8", "sintetica", "4", "2", "1", "1",    # 7) secuencial/paralelo
-        "1", "4",                             # 8) guardar escenario
-        "10", "3", "E001", "n",               # 8) recuperar ejecución
+        "6",
+        "1", "1", "P", "2026",
+        "2", "1", "3", "1",
+        "5",
+        "4", "",
+        "6", "8", "4", "0.85", "0.2", "1", "5",
+        "9", "E001", "E002",
+        "8", "sintetica", "4", "2", "1", "1",
+        "1", "4",
+        "10", "3", "E001", "n",
         "0",
     ]
     app, repo, salida = _consola(tmp_path, respuestas)
@@ -123,13 +119,13 @@ def test_menu_flujo_demostrativo_completo(tmp_path):
 
 def test_menu_errores_no_cierran_el_programa(tmp_path):
     respuestas = [
-        "99",                                     # opción inválida
-        "1", "1", "X",                            # tamaño inválido
-        "1", "2", str(tmp_path / "no.json"),      # archivo inexistente
+        "99",
+        "1", "1", "X",
+        "1", "2", str(tmp_path / "no.json"),
         "1", "1", "P", "1",
-        "2", "3", "HUMANO", "R001", "Dup", "1",   # ID duplicado
+        "2", "3", "HUMANO", "R001", "Dup", "1",
         "2026-01-05 08:00/2026-01-05 12:00", "10", "redes",
-        "3", "5", "A001", "s",                    # A001 tiene dependientes o no
+        "3", "5", "A001", "s",
         "0",
     ]
     app, repo, salida = _consola(tmp_path, respuestas)
@@ -152,7 +148,7 @@ def test_menu_crear_editar_desactivar_recurso(tmp_path):
         "2", "5", "R100",
         "0",
     ]
-    app, repo, salida = _consola(tmp_path, respuestas)
+    app, repo, _ = _consola(tmp_path, respuestas)
     with repo:
         app.ejecutar()
     recurso = app.escenario.consultar_recurso("R100")

@@ -1,10 +1,3 @@
-"""Punto de entrada del sistema (Persona 6).
-
-    python main.py                       # desde la raíz del proyecto
-    python main.py --db otra_base.db
-    python -m planificador.main          # con src/ en PYTHONPATH
-"""
-
 from __future__ import annotations
 
 import argparse

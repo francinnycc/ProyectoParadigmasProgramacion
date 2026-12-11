@@ -52,7 +52,6 @@ def test_datos_generados_variados_y_validos():
     assert all(r.costo_por_hora >= 0 for r in escenario.recursos)
     assert len({len(r.disponibilidad) for r in escenario.recursos}) > 1
     assert any(a.dependencias for a in escenario.actividades)
-    # Parte de las actividades no tiene recursos compatibles.
     activos = [r for r in escenario.recursos if r.esta_activo()]
     sin_compatibles = [
         a for a in escenario.actividades
@@ -130,7 +129,7 @@ def test_copiar_escenario_no_altera_el_original():
     copia = copiar_escenario(original, recursos=recursos)
     assert huella_escenario(original) == huella
     assert not copia.consultar_recurso(recursos[0].id).esta_activo()
-    assert json.dumps(escenario_a_dict(copia))  # serializable
+    assert json.dumps(escenario_a_dict(copia))
 
 
 def test_tamanos_definidos():

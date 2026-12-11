@@ -1,9 +1,3 @@
-"""Capa de integración: conecta los módulos de todo el equipo (Persona 6).
-
-No hace entrada ni salida por consola, de modo que la interfaz puede cambiar
-(consola, Streamlit, pruebas) sin tocar reglas ni algoritmos.
-"""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -39,10 +33,6 @@ def _verificar_escenario(escenario: Escenario | None) -> Escenario:
     return escenario
 
 
-# --------------------------------------------------------------------------
-# Ejecución de algoritmos
-# --------------------------------------------------------------------------
-
 def _ejecucion_desde_plan(
     algoritmo: str,
     escenario: Escenario,
@@ -70,7 +60,6 @@ def _ejecucion_desde_plan(
 
 
 def ejecutar_inicial(escenario: Escenario | None, motor: MotorReglas | None = None) -> Ejecucion:
-    """RF-04: algoritmo greedy de la Persona 3, midiendo el tiempo de cómputo."""
     escenario = _verificar_escenario(escenario)
     inicio = perf_counter()
     plan = planificar_greedy(escenario, motor=motor)
@@ -85,7 +74,6 @@ def ejecutar_genetico(
     configuracion: ConfiguracionGenetica | None = None,
     motor: MotorReglas | None = None,
 ) -> tuple[Ejecucion, ResultadoGenetico]:
-    """RF-05: algoritmo genético de la Persona 4."""
     escenario = _verificar_escenario(escenario)
     config = configuracion if configuracion is not None else ConfiguracionGenetica()
     semilla = config.semilla if config.semilla is not None else escenario.semilla
@@ -114,7 +102,6 @@ def configuracion_desde_parametros(parametros: Mapping[str, object]) -> Configur
 
 
 def ejecutar_de_nuevo(escenario: Escenario, ejecucion: Ejecucion) -> Ejecucion:
-    """Repetir una ejecución guardada con los mismos parámetros (reproducibilidad)."""
     if ejecucion.algoritmo == "INICIAL":
         return ejecutar_inicial(escenario)
     if ejecucion.algoritmo == "GENETICO":
@@ -126,14 +113,9 @@ def mismos_resultados(a: Ejecucion, b: Ejecucion) -> bool:
     return a.asignaciones == b.asignaciones and dict(a.metricas) == dict(b.metricas)
 
 
-# --------------------------------------------------------------------------
-# Validación (RF-03)
-# --------------------------------------------------------------------------
-
 def validar_ejecucion(
     escenario: Escenario, ejecucion: Ejecucion, motor: MotorReglas | None = None
 ) -> ReporteValidacion:
-    """Inspecciona el plan guardado con el motor de la Persona 2; no lo modifica."""
     return (motor if motor is not None else MotorReglas()).validar(escenario, ejecucion.asignaciones)
 
 
@@ -141,11 +123,6 @@ def incidencias_por_tipo(reporte: Mapping[str, object]) -> dict[str, int]:
     return dict(Counter(str(i["codigo"]) for i in reporte.get("incidencias", ())))
 
 
-# --------------------------------------------------------------------------
-# Comparación detallada (RF-09)
-# --------------------------------------------------------------------------
-
-# (clave, etiqueta, sentido): +1 = mayor es mejor, -1 = menor es mejor, 0 = neutral.
 INDICADORES: tuple[tuple[str, str, int], ...] = (
     ("asignadas", "Actividades asignadas", +1),
     ("pendientes", "Actividades pendientes", -1),
@@ -217,7 +194,6 @@ def _interpretar(diferencia: float, sentido: int) -> str:
 def comparar_ejecuciones(
     escenario: Escenario, a: Ejecucion, b: Ejecucion
 ) -> ComparacionDetallada:
-    """Tabla A / B / diferencia. B se compara contra A (diferencia = B − A)."""
     if a.escenario_huella != b.escenario_huella:
         raise ValidacionError(
             "comparacion",
@@ -234,7 +210,6 @@ def comparar_ejecuciones(
         filas.append(FilaComparacion(etiqueta, va, vb, diferencia, porcentaje,
                                      _interpretar(diferencia, sentido)))
 
-    # El ganador usa el criterio explícito de la Persona 3.
     ganador = comparar_resultados(
         escenario, a.asignaciones, b.asignaciones,
         tiempo_inicial_segundos=a.tiempo_segundos, tiempo_genetico_segundos=b.tiempo_segundos,
@@ -262,7 +237,6 @@ def comparar_ejecuciones(
 
 
 def ahorro_frente_a_inicial(escenario: Escenario, genetico: Ejecucion) -> dict[str, object]:
-    """RF-05: comparar el genético contra el greedy sobre el mismo escenario."""
     base = calcular_metricas(escenario, planificar_greedy(escenario).asignaciones)
     g = genetico.metricas
     misma_cobertura = (
@@ -285,17 +259,12 @@ def ahorro_frente_a_inicial(escenario: Escenario, genetico: Ejecucion) -> dict[s
     }
 
 
-# --------------------------------------------------------------------------
-# Análisis funcional (RF-06)
-# --------------------------------------------------------------------------
-
 def analisis_funcional(escenario: Escenario, ejecucion: Ejecucion | None) -> dict[str, object]:
     asignaciones = ejecucion.asignaciones if ejecucion is not None else ()
     return fn.resumen_ejecucion(asignaciones, escenario)
 
 
 def equivalencias_funcional_imperativo(escenario: Escenario, ejecucion: Ejecucion | None) -> list[tuple[str, bool]]:
-    """Las tres operaciones de la Persona 5 en versión funcional e imperativa."""
     costos = [a.costo for a in ejecucion.asignaciones] if ejecucion is not None else []
     return [
         ("Filtrar recursos activos",
@@ -309,10 +278,6 @@ def equivalencias_funcional_imperativo(escenario: Escenario, ejecucion: Ejecucio
     ]
 
 
-# --------------------------------------------------------------------------
-# Paralelismo (RF-07)
-# --------------------------------------------------------------------------
-
 CARGAS_PARALELAS = ("sintetica", "reglas", "genetico")
 
 
@@ -324,7 +289,6 @@ def prueba_paralela(
     carga: str = "reglas",
     repeticiones: int = 3,
 ) -> InformeComparacion:
-    """Mismas evaluaciones y semillas en modo secuencial y paralelo (Persona 5)."""
     escenario = _verificar_escenario(escenario)
     if carga == "sintetica":
         evaluador = EvaluadorPlanificacion(escenario)

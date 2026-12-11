@@ -1,11 +1,3 @@
-"""Generación, serialización y carga de escenarios (RF-08).
-
-Persona 6. Los escenarios generados son reproducibles: la misma semilla y el
-mismo tamaño producen exactamente los mismos datos. La carga desde JSON valida
-el esquema completo y las referencias antes de devolver un escenario; si hay
-errores se informan todos juntos y no se entrega un escenario incompleto.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -56,21 +48,15 @@ CLASES_RECURSO: dict[TipoRecurso, type[Recurso]] = {
     TipoRecurso.EQUIPO: RecursoEquipo,
     TipoRecurso.UNIDAD_OPERATIVA: UnidadOperativa,
 }
-INICIO_BASE = datetime(2026, 1, 5, 0, 0)  # Lunes
+INICIO_BASE = datetime(2026, 1, 5, 0, 0)
 DIAS_HORIZONTE = 14
 
 
 class ErrorEscenario(ValidacionError):
-    """Escenario inválido: agrupa todos los problemas encontrados."""
-
     def __init__(self, errores: Iterable[str]) -> None:
         self.errores = tuple(errores)
         super().__init__("escenario", "; ".join(self.errores))
 
-
-# --------------------------------------------------------------------------
-# Generación
-# --------------------------------------------------------------------------
 
 def _resolver_tamano(tamano: str) -> Tamano:
     clave = tamano.strip().upper().replace("Ñ", "N")
@@ -82,10 +68,8 @@ def _resolver_tamano(tamano: str) -> Tamano:
 
 
 def _disponibilidad(tipo: TipoRecurso, rng: Random) -> list[Intervalo]:
-    """Turnos variados según el tipo de recurso."""
     intervalos: list[Intervalo] = []
     if tipo is TipoRecurso.HUMANO:
-        # Turno fijo de 8 h en días laborales; algunos trabajan sábado.
         entrada = rng.choice((6, 7, 8, 13, 14))
         trabaja_sabado = rng.random() < 0.3
         for dia in range(DIAS_HORIZONTE):
@@ -95,13 +79,11 @@ def _disponibilidad(tipo: TipoRecurso, rng: Random) -> list[Intervalo]:
             inicio = fecha + timedelta(hours=entrada)
             intervalos.append(Intervalo(inicio, inicio + timedelta(hours=8)))
     elif tipo is TipoRecurso.EQUIPO:
-        # Disponible de forma continua salvo una ventana de mantenimiento.
         mantenimiento = INICIO_BASE + timedelta(days=rng.randint(2, DIAS_HORIZONTE - 3))
         fin_horizonte = INICIO_BASE + timedelta(days=DIAS_HORIZONTE)
         intervalos.append(Intervalo(INICIO_BASE, mantenimiento))
         intervalos.append(Intervalo(mantenimiento + timedelta(hours=24), fin_horizonte))
     else:
-        # Unidad operativa: turno extendido de 12 h todos los días.
         entrada = rng.choice((6, 7, 18))
         for dia in range(DIAS_HORIZONTE):
             inicio = INICIO_BASE + timedelta(days=dia, hours=entrada)
@@ -116,11 +98,6 @@ def generar_escenario(
     actividades: int | None = None,
     recursos: int | None = None,
 ) -> Escenario:
-    """Generar un escenario reproducible.
-
-    ``tamano`` puede ser PEQUENO (20/5), MEDIANO (100/20) o GRANDE (500/50).
-    ``actividades`` y ``recursos`` permiten un tamaño personalizado.
-    """
     if isinstance(semilla, bool) or not isinstance(semilla, int):
         raise ValidacionError("semilla", "debe ser un entero")
     if actividades is None and recursos is None:
@@ -152,9 +129,6 @@ def generar_escenario(
         configuracion,
     )
 
-    # Recursos: la mayoría de las habilidades provienen de un subconjunto
-    # "común", de modo que solo parte de las actividades tenga recursos
-    # compatibles para habilidades poco frecuentes.
     tipos = list(TipoRecurso)
     habilidades_comunes = HABILIDADES[:6]
     for i in range(n_rec):
@@ -179,7 +153,6 @@ def generar_escenario(
             estado=estado,
         ))
 
-    # Actividades: dependencias solo hacia actividades anteriores (sin ciclos).
     prioridades = list(Prioridad)
     for i in range(n_act):
         duracion = rng.randint(1, 6)
@@ -206,10 +179,6 @@ def generar_escenario(
         ))
     return escenario
 
-
-# --------------------------------------------------------------------------
-# Serialización (diccionarios compatibles con JSON)
-# --------------------------------------------------------------------------
 
 def _horas(duracion: timedelta) -> float:
     return duracion.total_seconds() / 3600
@@ -259,7 +228,6 @@ def escenario_a_dict(escenario: Escenario) -> dict[str, object]:
 
 
 def huella_escenario(escenario: Escenario) -> str:
-    """Huella SHA-256 del contenido; sirve para saber si dos ejecuciones son comparables."""
     datos = escenario_a_dict(escenario)
     texto = json.dumps(datos, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
@@ -336,18 +304,16 @@ def construir_escenario(
     recursos: Iterable[Recurso],
     actividades: Iterable[Actividad],
 ) -> Escenario:
-    """Armar un escenario completo validando IDs y el grafo de dependencias."""
     escenario = Escenario(id, nombre, semilla, configuracion)
     for recurso in recursos:
         escenario.agregar_recurso(recurso)
-    gestor = GestorActividades(actividades)  # Valida duplicados, referencias y ciclos.
+    gestor = GestorActividades(actividades)
     for actividad_id in gestor.orden_topologico():
         escenario.agregar_actividad(gestor.consultar(actividad_id))
     return escenario
 
 
 def escenario_desde_dict(datos: object) -> Escenario:
-    """Reconstruir un escenario; reúne todos los errores antes de fallar."""
     if not isinstance(datos, Mapping):
         raise ErrorEscenario(["el contenido debe ser un objeto JSON"])
     errores: list[str] = []
@@ -392,7 +358,6 @@ def copiar_escenario(
     recursos: Iterable[Recurso] | None = None,
     actividades: Iterable[Actividad] | None = None,
 ) -> Escenario:
-    """Nuevo escenario con los mismos datos, reemplazando recursos o actividades."""
     return construir_escenario(
         escenario.id, escenario.nombre, escenario.semilla, escenario.configuracion,
         escenario.recursos if recursos is None else recursos,
@@ -400,12 +365,7 @@ def copiar_escenario(
     )
 
 
-# --------------------------------------------------------------------------
-# Archivos JSON
-# --------------------------------------------------------------------------
-
 def guardar_escenario(escenario: Escenario, ruta: str | Path) -> Path:
-    """Escribir de forma atómica: primero a un temporal y luego se reemplaza."""
     ruta = Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     temporal = ruta.with_suffix(ruta.suffix + ".tmp")

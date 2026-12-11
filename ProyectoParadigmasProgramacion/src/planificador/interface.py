@@ -1,10 +1,3 @@
-"""Interfaz mínima de consola (RF-11). Persona 6.
-
-Solo hace entrada/salida y llama a ``servicios``; ninguna regla ni algoritmo
-depende de este módulo. Las funciones de lectura y escritura se inyectan, lo
-que permite probar el menú completo con pytest.
-"""
-
 from __future__ import annotations
 
 import os
@@ -31,11 +24,10 @@ FORMATO_FECHA = "%Y-%m-%d %H:%M"
 
 
 class Cancelado(Exception):
-    """El usuario dejó vacío un dato obligatorio."""
+    pass
 
 
 class AplicacionConsola:
-
     def __init__(
         self,
         repositorio: RepositorioSQLite,
@@ -50,9 +42,6 @@ class AplicacionConsola:
         self.escenario: Escenario | None = None
         self.ultima: dict[str, Ejecucion] = {}
 
-    # ------------------------------------------------------------------
-    # Utilidades de entrada/salida
-    # ------------------------------------------------------------------
     def decir(self, texto: str = "") -> None:
         self._mostrar(texto)
 
@@ -100,12 +89,12 @@ class AplicacionConsola:
         filas = [[str(c) for c in fila] for fila in filas]
         anchos = [len(e) for e in encabezados]
         for fila in filas:
-            anchos = [max(a, len(c)) for a, c in zip(anchos, fila)]
-        linea = " | ".join(e.ljust(a) for e, a in zip(encabezados, anchos))
+            anchos = [max(a, len(c)) for a, c in zip(anchos, fila, strict=True)]
+        linea = " | ".join(e.ljust(a) for e, a in zip(encabezados, anchos, strict=True))
         self.decir(linea)
         self.decir("-+-".join("-" * a for a in anchos))
         for fila in filas:
-            self.decir(" | ".join(c.ljust(a) for c, a in zip(fila, anchos)))
+            self.decir(" | ".join(c.ljust(a) for c, a in zip(fila, anchos, strict=True)))
 
     @staticmethod
     def fecha(texto: str) -> datetime:
@@ -136,9 +125,6 @@ class AplicacionConsola:
             raise ValidacionError("escenario", "Debe cargar o generar un escenario")
         return self.escenario
 
-    # ------------------------------------------------------------------
-    # Bucle principal
-    # ------------------------------------------------------------------
     MENU = (
         ("1", "Escenarios"),
         ("2", "Recursos"),
@@ -174,7 +160,6 @@ class AplicacionConsola:
             self.proteger(accion)
 
     def proteger(self, accion: Callable[[], None]) -> None:
-        """Ninguna operación muestra éxito si falló; los errores no cierran el programa."""
         try:
             accion()
         except Cancelado:
@@ -184,9 +169,6 @@ class AplicacionConsola:
         except ValueError as error:
             self.decir(f"[error] valor inválido: {error}")
 
-    # ------------------------------------------------------------------
-    # RF-08 Escenarios
-    # ------------------------------------------------------------------
     def menu_escenarios(self) -> None:
         opcion = self.elegir("ESCENARIOS", (
             ("1", "Generar (Pequeño 20/5, Mediano 100/20, Grande 500/50)"),
@@ -248,9 +230,6 @@ class AplicacionConsola:
                    f"Actividades: {r['total_actividades']} | Dependencias: {r['total_dependencias']}")
         self.decir("Por prioridad: " + ", ".join(f"{k}={v}" for k, v in r["por_prioridad"].items()))
 
-    # ------------------------------------------------------------------
-    # RF-01 Recursos
-    # ------------------------------------------------------------------
     def menu_recursos(self) -> None:
         escenario = self.requiere_escenario()
         opcion = self.elegir("RECURSOS", (
@@ -306,9 +285,6 @@ class AplicacionConsola:
             self.escenario = copiar_escenario(escenario, recursos=gestor.listar())
             self.decir(f"Recurso {id} desactivado. Las ejecuciones guardadas conservan su referencia.")
 
-    # ------------------------------------------------------------------
-    # RF-02 Actividades
-    # ------------------------------------------------------------------
     def menu_actividades(self) -> None:
         escenario = self.requiere_escenario()
         opcion = self.elegir("ACTIVIDADES", (
@@ -372,9 +348,6 @@ class AplicacionConsola:
             self.escenario = copiar_escenario(escenario, actividades=gestor.listar())
             self.decir(f"Actividad {id} eliminada.")
 
-    # ------------------------------------------------------------------
-    # Ejecuciones: selección y presentación
-    # ------------------------------------------------------------------
     def elegir_ejecucion(self, mensaje: str = "ID de la ejecución", solo_escenario: bool = True) -> Ejecucion:
         filtro = self.escenario.id if (solo_escenario and self.escenario) else None
         filas = self.repo.listar_ejecuciones(filtro)
@@ -419,9 +392,6 @@ class AplicacionConsola:
         self.decir(f"Ejecución guardada con ID {guardada.id}.")
         return guardada
 
-    # ------------------------------------------------------------------
-    # RF-03, RF-04, RF-05
-    # ------------------------------------------------------------------
     def validar(self) -> None:
         self.requiere_escenario()
         ejecucion = self.elegir_ejecucion("ID de la planificación a validar")
@@ -492,9 +462,6 @@ class AplicacionConsola:
         else:
             self.decir("Sin mejora frente al algoritmo inicial con estos parámetros.")
 
-    # ------------------------------------------------------------------
-    # RF-06, RF-07
-    # ------------------------------------------------------------------
     def analisis_funcional(self) -> None:
         escenario = self.requiere_escenario()
         ejecucion = None
@@ -531,9 +498,6 @@ class AplicacionConsola:
         informe = servicios.prueba_paralela(escenario, evaluaciones, procesos, semilla, carga, repeticiones)
         self.decir(formatear(informe))
 
-    # ------------------------------------------------------------------
-    # RF-09
-    # ------------------------------------------------------------------
     def comparacion(self) -> None:
         self.requiere_escenario()
         sugerida_a = self.ultima.get("INICIAL")
@@ -567,9 +531,6 @@ class AplicacionConsola:
         self.decir(f"Resultado: {c.ganador} (criterio: factibilidad, pendientes, retraso y costo; "
                    f"el tiempo es informativo)")
 
-    # ------------------------------------------------------------------
-    # RF-10 Historial
-    # ------------------------------------------------------------------
     def menu_historial(self) -> None:
         opcion = self.elegir("HISTORIAL Y PERSISTENCIA", (
             ("1", "Listar escenarios guardados"),

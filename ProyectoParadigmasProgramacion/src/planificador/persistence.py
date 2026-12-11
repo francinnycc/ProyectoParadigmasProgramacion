@@ -1,18 +1,8 @@
-"""Persistencia de escenarios y ejecuciones en SQLite (RF-10).
-
-Persona 6. Cada ejecución guarda su identificador, fecha, algoritmo,
-parámetros, semilla, plan resultante, métricas, diagnóstico de reglas y una
-instantánea del escenario usado. Abrir una ejecución devuelve exactamente lo
-guardado, sin recalcular nada. Toda escritura ocurre dentro de una transacción
-para no dejar resultados parciales.
-"""
-
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -58,7 +48,7 @@ CREATE TABLE IF NOT EXISTS ejecuciones (
 
 
 class ErrorPersistencia(Exception):
-    """Error controlado al leer o escribir la base de datos."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,8 +121,6 @@ def _json(valor: object) -> str:
 
 
 class RepositorioSQLite:
-    """Repositorio de escenarios y ejecuciones. Usar con ``with``."""
-
     def __init__(self, ruta: str | Path = RUTA_PREDETERMINADA) -> None:
         self.ruta = Path(ruta)
         if str(ruta) != ":memory:":
@@ -151,7 +139,6 @@ class RepositorioSQLite:
                 f"no se pudo abrir {self.ruta}: el archivo está dañado o no es SQLite ({error})"
             ) from error
 
-    # -- ciclo de vida -----------------------------------------------------
     def cerrar(self) -> None:
         self._con.close()
 
@@ -161,7 +148,6 @@ class RepositorioSQLite:
     def __exit__(self, *_: object) -> None:
         self.cerrar()
 
-    # -- escenarios ----------------------------------------------------------
     def guardar_escenario(self, escenario: Escenario) -> str:
         datos = escenario_a_dict(escenario)
         huella = huella_escenario(escenario)
@@ -203,7 +189,6 @@ class RepositorioSQLite:
         return cursor.rowcount > 0
 
     def escenario_de_ejecucion(self, ejecucion: Ejecucion) -> Escenario:
-        """Instantánea exacta del escenario con el que se ejecutó."""
         fila = self._con.execute(
             "SELECT datos FROM instantaneas WHERE huella = ?", (ejecucion.escenario_huella,)
         ).fetchone()
@@ -218,9 +203,7 @@ class RepositorioSQLite:
         except (ValueError, ErrorEscenario) as error:
             raise ErrorPersistencia(f"datos dañados del escenario {id!r}: {error}") from error
 
-    # -- ejecuciones ---------------------------------------------------------
     def guardar_ejecucion(self, ejecucion: Ejecucion, escenario: Escenario) -> Ejecucion:
-        """Guardar la ejecución y la instantánea del escenario en una sola transacción."""
         huella = huella_escenario(escenario)
         if huella != ejecucion.escenario_huella:
             raise ErrorPersistencia("el escenario no coincide con el usado en la ejecución")
@@ -303,6 +286,3 @@ class RepositorioSQLite:
         ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
         return ruta
 
-
-def ids_validos(ids: Iterable[str]) -> bool:
-    return all(re.fullmatch(r"E\d{3,}", i) for i in ids)
